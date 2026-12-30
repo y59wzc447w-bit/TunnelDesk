@@ -1,0 +1,89 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Stable release tag, for example v1.0.2 (created at selected ref if missing)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Resolve and validate release tag
+        id: version
+        shell: pwsh
+        env:
+          MANUAL_TAG: ${{ inputs.tag }}
+        run: |
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $env:MANUAL_TAG } else { $env:GITHUB_REF_NAME }
+          if ($tag -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw 'Expected stable vMAJOR.MINOR.PATCH tag' }
+          $existingTag = git tag --list $tag
+          if ($existingTag) {
+            $tagCommit = git rev-parse "refs/tags/$tag^{commit}"
+            if ($tagCommit -ne (git rev-parse HEAD)) { throw 'Select the same ref as the existing release tag' }
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
+      - name: Download pinned sing-box and Wintun
+        shell: pwsh
+        run: ./scripts/Fetch-Dependencies.ps1
+      - name: Build and test
+        shell: pwsh
+        run: |
+          dotnet build ./TunnelDesk.sln -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          ./scripts/Test.ps1
+      - name: Publish self-contained Windows x64 client
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: ./scripts/Publish.ps1 -Version $env:RELEASE_VERSION -GitHubRepository $env:GITHUB_REPOSITORY
+      - name: Package and hash
+        shell: pwsh
+        run: ./scripts/Package.ps1
+      - name: Save build and test artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TunnelDesk-win-x64-${{ steps.version.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+            TestResults/*.trx
+      - name: Create release and upload assets
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          # Do not overwrite an existing published release or its checksums.
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'Release already exists; use a new version tag' }
+          gh release create $env:RELEASE_TAG `
+            --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA `
+            --title "TunnelDesk $env:RELEASE_TAG" --generate-notes `
+            ./dist/TunnelDesk-win-x64.zip ./dist/TunnelDesk-source.zip ./dist/SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub Release creation failed' }

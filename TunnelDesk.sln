@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{35A705A0-D0CA-43B6-8A84-E6CD75530B69}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TunnelDesk.Core", "src\TunnelDesk.Core\TunnelDesk.Core.csproj", "{E9BE655F-9C81-4DE1-A98E-BD7DA9E6B78B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TunnelDesk.UI", "src\TunnelDesk.UI\TunnelDesk.UI.csproj", "{5D4BD746-96C6-4767-9A5F-7BA4325797F1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TunnelDesk.Updater", "src\TunnelDesk.Updater\TunnelDesk.Updater.csproj", "{44CFA4B7-5CE1-4672-85A2-A59019C345E6}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{3F5DC97A-CC34-4181-A83C-1CC11CA0550E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TunnelDesk.Tests", "tests\TunnelDesk.Tests\TunnelDesk.Tests.csproj", "{D3D377CA-4B53-4697-A695-EC534A0F98DA}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E9BE655F-9C81-4DE1-A98E-BD7DA9E6B78B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E9BE655F-9C81-4DE1-A98E-BD7DA9E6B78B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E9BE655F-9C81-4DE1-A98E-BD7DA9E6B78B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E9BE655F-9C81-4DE1-A98E-BD7DA9E6B78B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5D4BD746-96C6-4767-9A5F-7BA4325797F1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5D4BD746-96C6-4767-9A5F-7BA4325797F1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5D4BD746-96C6-4767-9A5F-7BA4325797F1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5D4BD746-96C6-4767-9A5F-7BA4325797F1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44CFA4B7-5CE1-4672-85A2-A59019C345E6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44CFA4B7-5CE1-4672-85A2-A59019C345E6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44CFA4B7-5CE1-4672-85A2-A59019C345E6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44CFA4B7-5CE1-4672-85A2-A59019C345E6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D3D377CA-4B53-4697-A695-EC534A0F98DA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3D377CA-4B53-4697-A695-EC534A0F98DA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3D377CA-4B53-4697-A695-EC534A0F98DA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3D377CA-4B53-4697-A695-EC534A0F98DA}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{E9BE655F-9C81-4DE1-A98E-BD7DA9E6B78B} = {35A705A0-D0CA-43B6-8A84-E6CD75530B69}
+		{5D4BD746-96C6-4767-9A5F-7BA4325797F1} = {35A705A0-D0CA-43B6-8A84-E6CD75530B69}
+		{44CFA4B7-5CE1-4672-85A2-A59019C345E6} = {35A705A0-D0CA-43B6-8A84-E6CD75530B69}
+		{D3D377CA-4B53-4697-A695-EC534A0F98DA} = {3F5DC97A-CC34-4181-A83C-1CC11CA0550E}
+	EndGlobalSection
+EndGlobal

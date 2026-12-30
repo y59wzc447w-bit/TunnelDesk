@@ -1,0 +1,41 @@
+# .NET / WPF / Visual Studio / Rider
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+TestResults/
+*.trx
+*.coverage*
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+# Generated releases and dependency downloads
+dist/
+.build/
+work/
+tmp/
+*.zip
+*.7z
+*.tar.gz
+vendor/*.exe
+vendor/*.dll
+# Local credentials and runtime data
+.env
+.env.*
+!.env.example
+**/secrets.json
+**/appsettings.*.local.json
+*.pfx
+*.p12
+*.key
+*.pem
+*.dpapi*
+runtime.json
+owned-adapter.json
+update-error.txt
+*.log
