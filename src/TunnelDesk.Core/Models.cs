@@ -1,10 +1,12 @@
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 
 namespace TunnelDesk.Core;
 
 public enum TunnelState { Disconnected, Connecting, Connected, Disconnecting, Faulted }
+public sealed record SotaLocation(long GateId, string? GatewayName = null);
 public sealed record ServerProfile(string Id, string Name, string Protocol, string Host, int Port,
-    Dictionary<string, string> Options, string? Subscription = null)
+    Dictionary<string, string> Options, string? Subscription = null, JsonObject? Outbound = null, SotaLocation? Location = null)
 {
     public override string ToString() => $"{Name} · {Protocol.ToUpperInvariant()}";
 }
@@ -12,6 +14,9 @@ public sealed class ClientSettings
 {
     public List<ServerProfile> Servers { get; set; } = [];
     public List<string> Subscriptions { get; set; } = [];
+    public string? DeviceId { get; set; }
+    // Opaque source ID -> access key. Only the DPAPI settings store persists this map.
+    public Security.CredentialVault SotaKeys { get; set; } = new();
     public string? SelectedId { get; set; }
     public List<string> ExcludedExecutables { get; set; } = [];
     public bool BypassRussianDomains { get; set; }

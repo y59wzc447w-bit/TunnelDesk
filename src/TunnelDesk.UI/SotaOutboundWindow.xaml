@@ -1,0 +1,20 @@
+<Window x:Class="TunnelDesk.UI.SotaOutboundWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Sota Connect" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        Background="#0B1120" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="24">
+        <TextBlock Text="Выберите подключение" FontSize="20" FontWeight="SemiBold" />
+        <TextBlock Text="Для этой локации доступно несколько серверов." Foreground="#A7B6CD"
+                   TextWrapping="Wrap" Margin="0,6,0,20" />
+        <ComboBox x:Name="Outbounds" AutomationProperties.Name="Сервер и протокол" />
+        <Grid Margin="0,22,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition /><ColumnDefinition Width="10" /><ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <Button IsCancel="True" Content="Отмена"/>
+            <Button Grid.Column="2" IsDefault="True" Content="Подключить" Click="Accept_Click"
+                    Background="{StaticResource Accent}" Foreground="#0C2921"/>
+        </Grid>
+    </StackPanel>
+</Window>

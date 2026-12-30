@@ -159,3 +159,11 @@ WireGuard URI не стандартизован: здесь используют
 `src/TunnelDesk.UI` — WPF/трей/расписание; `TunnelDesk.Core/KeyParser` — URI; `SingBoxEngine` — JSON/процесс/Clash API; `NetworkGuard` — права/драйвер/очистка; `Security` — DPAPI/ACL/HTTPS; `UpdateManager` — GitHub/SHA-256/ZIP/подписки/SRS; `TunnelDesk.Updater` — независимый helper; `scripts/Apply-Update.ps1` — подмена файлов; `tests` — xUnit; `.github/workflows/release.yml` — CI/CD. `installer/TunnelDesk.iss` — опциональный Inno Setup, основной CI выпускает ZIP.
 
 GPL-3.0-or-later, см. `LICENSE`, `COPYING` и `THIRD-PARTY-NOTICES.md`. Официальные зависимости: [sing-box 1.12.14](https://github.com/SagerNet/sing-box/releases/tag/v1.12.14), [Wintun](https://www.wintun.net/). Описание GitHub API: [Get the latest release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
+## Sota Connect и импорт конфигураций в 1.0.3
+
+Вставьте ключ с префиксом `acb` и нажмите «Добавить». После удаления пробельных символов требуется от 12 латинских букв, цифр, знаков `_` и `-`. Проверьте домен в диалоге перед отправкой. «Обновить подписку / ключ» использует сохранённый ключ и тот же ID устройства. Оба значения хранятся в settings.dpapi текущего пользователя Windows. Удаление ключа отключает обновление его локаций. Зашифрованная резервная копия может содержать прежние данные.
+
+Адаптер по умолчанию использует стороннее описание v1. GET к `https://lteswag.com/api/v1/public/connection/list` передаёт `X-Access-Key`, `X-HWID` и `X-Device-Name`. При выборе локации используются `connection/connect` с gate_id и необязательным gateway_name, при завершении — `connection/disconnect`. Совместимость с актуальным API v2 на реальном аккаунте не проверена. Для другого контракта передайте в SotaKeyResolver реализацию ISotaApiClient или SotaRestClient с SotaApiOptions. Режим PostJson переносит ключ и идентификатор в JSON под именами KeyField и DeviceField. При смене домена в сборке обновите адрес в диалоге и запросите новое согласие для сохранённых ключей.
+
+Также поддерживаются списки URI, Base64, Shadowsocks SIP002 и legacy, JSON sing-box с отдельными серверами VLESS, Hysteria2, Trojan, Shadowsocks и WireGuard. Сетевые правила и слушатели задаёт TunnelDesk. Цепочки detour, внешние файлы и отключение проверки TLS не поддерживаются.

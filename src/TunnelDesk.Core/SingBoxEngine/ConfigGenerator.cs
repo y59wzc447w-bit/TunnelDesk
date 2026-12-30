@@ -23,7 +23,25 @@ public static class ConfigGenerator
         }
         var proxy = new JsonObject { ["type"] = profile.Protocol, ["tag"] = "proxy", ["server"] = serverIps[0].ToString(), ["server_port"] = profile.Port };
         JsonArray? endpoints = null;
-        if (profile.Protocol == "wireguard")
+        if (profile.Location is not null) throw new InvalidOperationException("Сначала получите конфигурацию локации Sota.");
+        if (profile.Outbound is not null)
+        {
+            proxy = profile.Outbound.DeepClone().AsObject();
+            proxy["tag"] = "proxy";
+            if (profile.Protocol == "wireguard")
+            {
+                proxy["peers"]![0]!["address"] = serverIps[0].ToString();
+                endpoints = [proxy];
+            }
+            else
+            {
+                proxy["server"] = serverIps[0].ToString();
+                if (proxy["tls"] is JsonObject importedTls && importedTls["enabled"]?.GetValue<bool>() == true
+                    && string.IsNullOrEmpty(importedTls["server_name"]?.GetValue<string>()))
+                    importedTls["server_name"] = profile.Host;
+            }
+        }
+        else if (profile.Protocol == "wireguard")
         {
             var peer = new JsonObject
             {
@@ -46,7 +64,7 @@ public static class ConfigGenerator
                 if (type != "tcp")
                 {
                     var transport = new JsonObject { ["type"] = type };
-                    if (type == "grpc") transport["service_name"] = Get("serviceName");
+                    if (type == "grpc") transport["service_name"] = Get("servicename", Get("serviceName"));
                     else
                     {
                         transport["path"] = Get("path", "/");

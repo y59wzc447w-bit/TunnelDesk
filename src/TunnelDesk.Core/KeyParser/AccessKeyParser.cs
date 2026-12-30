@@ -6,6 +6,17 @@ namespace TunnelDesk.Core.KeyParser;
 
 public static class AccessKeyParser
 {
+    public static bool TryNormalizeSotaKey(string input, out string key)
+    {
+        key = "";
+        if (input.Length > 32768 || input.Contains("://", StringComparison.Ordinal)) return false;
+        var compact = string.Concat(input.Where(c => !char.IsWhiteSpace(c)));
+        if (compact.Length < 12 || !compact.StartsWith("acb", StringComparison.Ordinal)
+            || !compact.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) return false;
+        key = compact;
+        return true;
+    }
+
     public static ServerProfile Parse(string text, string? subscription = null)
     {
         try { return ParseCore(text.Trim(), subscription); }
@@ -15,6 +26,7 @@ public static class AccessKeyParser
 
     private static ServerProfile ParseCore(string text, string? source)
     {
+        if (text.StartsWith("ss://", StringComparison.OrdinalIgnoreCase)) return ParseShadowsocks(text, source);
         if (text.Length > 32768 || !Uri.TryCreate(text, UriKind.Absolute, out var uri)) throw new FormatException();
         var protocol = uri.Scheme.ToLowerInvariant() switch { "hy2" => "hysteria2", "wg" => "wireguard", var p => p };
         if (protocol is not ("vless" or "hysteria2" or "trojan" or "wireguard")) throw new FormatException();
@@ -26,7 +38,7 @@ public static class AccessKeyParser
         foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var pair = part.Split('=', 2);
-            var key = Uri.UnescapeDataString(pair[0]);
+            var key = Uri.UnescapeDataString(pair[0]).ToLowerInvariant();
             if (!options.TryAdd(key, pair.Length == 2 ? Uri.UnescapeDataString(pair[1]) : "")) throw new FormatException();
         }
         // Do not translate '+' to spaces: base64 WireGuard keys use literal '+'.
@@ -62,28 +74,79 @@ public static class AccessKeyParser
             if (options.TryGetValue("reserved", out var reserved) && (reserved.Split(',').Length != 3 || reserved.Split(',').Any(x => !byte.TryParse(x, out _)))) throw new FormatException();
         }
         else Need("credential");
-        if (options.GetValueOrDefault("insecure") is "1" or "true" || options.GetValueOrDefault("allowInsecure") is "1" or "true")
+        if (options.GetValueOrDefault("insecure") is "1" or "true" || options.GetValueOrDefault("allowinsecure") is "1" or "true")
             throw new FormatException(); // never silently disable TLS verification
         var name = Uri.UnescapeDataString(uri.Fragment.TrimStart('#'));
         if (string.IsNullOrWhiteSpace(name)) name = host;
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-        return new(id, name, protocol, host, port, options, source);
+        return new(ProfileId(text), name, protocol, host, port, options, source);
+    }
+
+    internal static string ProfileId(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    private static ServerProfile ParseShadowsocks(string text, string? source)
+    {
+        if (text.Length > 32768) throw new FormatException();
+        var split = text[5..].Split('#', 2);
+        var parts = split[0].Split('?', 2);
+        var authority = parts[0];
+        var legacy = !authority.Contains('@');
+        var utf8 = new UTF8Encoding(false, true);
+        if (legacy) authority = utf8.GetString(DecodeBase64(Uri.UnescapeDataString(authority)));
+        var at = authority.LastIndexOf('@');
+        if (at < 1) throw new FormatException();
+        var credentials = authority[..at];
+        if (!legacy)
+        {
+            credentials = Uri.UnescapeDataString(credentials);
+            if (!credentials.Contains(':')) credentials = utf8.GetString(DecodeBase64(credentials));
+        }
+        var pair = credentials.Split(':', 2);
+        if (pair.Length != 2 || pair.Any(string.IsNullOrEmpty)) throw new FormatException();
+        var endpoint = new Uri("ss://" + authority[(at + 1)..]);
+        if (endpoint.UserInfo.Length != 0 || endpoint.AbsolutePath is not ("" or "/")) throw new FormatException();
+        var outbound = new System.Text.Json.Nodes.JsonObject
+        {
+            ["type"] = "shadowsocks", ["server"] = endpoint.IdnHost.Trim('[', ']'),
+            ["server_port"] = endpoint.Port, ["method"] = pair[0], ["password"] = pair[1]
+        };
+        if (split.Length == 2) outbound["tag"] = Uri.UnescapeDataString(split[1]);
+        if (parts.Length == 2)
+        {
+            foreach (var item in parts[1].Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var option = item.Split('=', 2);
+                if (option[0] != "plugin") continue;
+                if (option.Length != 2 || outbound.ContainsKey("plugin")) throw new FormatException();
+                var plugin = Uri.UnescapeDataString(option[1]).Split(';', 2);
+                outbound["plugin"] = plugin[0];
+                if (plugin.Length == 2) outbound["plugin_opts"] = plugin[1];
+            }
+        }
+        return SingBoxImporter.CreateProfile(outbound, source);
     }
 
     public static byte[] DecodeBase64(string value)
     {
-        var s = value.Trim().Replace('-', '+').Replace('_', '/');
+        var s = string.Concat(value.Where(c => !char.IsWhiteSpace(c))).Replace('-', '+').Replace('_', '/');
         return Convert.FromBase64String(s.PadRight((s.Length + 3) / 4 * 4, '='));
     }
 
-    public static IReadOnlyList<ServerProfile> ParseSubscription(string body, string source)
+    public static IReadOnlyList<ServerProfile> ParseSubscription(string body, string? source = null)
+        => ParsePayload(body, source, 0);
+
+    internal static IReadOnlyList<ServerProfile> ParsePayload(string body, string? source, int depth)
     {
+        if (depth > 5) throw new FormatException("Слишком много вложенных конфигураций.");
         if (body.Length > 4 * 1024 * 1024) throw new FormatException("Подписка слишком большая.");
-        body = body.Trim().TrimStart('\uFEFF');
+        body = body.Trim().TrimStart('\uFEFF').TrimStart();
+        if (body.StartsWith('{') || body.StartsWith('[') || body.StartsWith('"'))
+            return SingBoxImporter.Parse(body, source, depth);
         if (!body.Contains("://", StringComparison.Ordinal))
         {
-            try { body = Encoding.UTF8.GetString(DecodeBase64(body)); }
+            try { body = new UTF8Encoding(false, true).GetString(DecodeBase64(body)); }
             catch { throw new FormatException("Ожидается список URI или base64-подписка."); }
+            return ParsePayload(body, source, depth + 1);
         }
         var lines = body.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(x => !x.StartsWith('#')).ToArray();

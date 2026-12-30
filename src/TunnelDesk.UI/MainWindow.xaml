@@ -20,9 +20,23 @@
     </Grid>
    </StackPanel>
   </Border>
-  <TextBlock x:Name="NoticeText" Text="Добавьте ключ или HTTPS-ссылку подписки." TextWrapping="Wrap" Foreground="#91A4BF" Margin="2,15,2,15" FontSize="12"/>
-  <Border Background="#151F30" CornerRadius="14" Padding="16"><StackPanel><TextBlock Text="Добавить подключение" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/><TextBox x:Name="KeyInput" MaxLength="32768" ToolTip="vless://, hy2://, trojan://, wg:// или HTTPS URL подписки" AutomationProperties.Name="Ключ или URL подписки"/><Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions><Button Content="Вставить" Click="Paste_Click"/><Button x:Name="ImportButton" Grid.Column="2" Content="Добавить" Click="Import_Click"/></Grid></StackPanel></Border>
-  <Expander Header="Настройки маршрутизации" Foreground="#CAD5E7" Margin="0,20,0,0" IsExpanded="False"><StackPanel Margin="0,14,0,0"><CheckBox x:Name="RussianDomains" Content="Напрямую для доменов .ru и .рф"/><TextBlock Text="Приложения вне туннеля" Foreground="#91A4BF" Margin="0,8,0,6"/><ListBox x:Name="ExcludedList" MaxHeight="100" Background="#101827" Foreground="#D1DBEB" BorderThickness="0"/><WrapPanel Margin="0,10,0,0"><Button Content="Добавить .exe" Click="AddExe_Click" Margin="0,0,8,8"/><Button Content="Удалить" Click="RemoveExe_Click" Margin="0,0,8,8"/><Button Content="Сохранить" Click="Save_Click" Margin="0,0,0,8"/></WrapPanel><Button Content="Обновить подписки сейчас" Click="Refresh_Click" Margin="0,5,0,8"/><TextBlock Text="Изменения маршрутов применятся при следующем подключении. Локальные подсети обходят VPN. DNS обрабатывается через туннель." TextWrapping="Wrap" FontSize="11" Foreground="#71839E"/></StackPanel></Expander>
+  <TextBlock x:Name="NoticeText" Text="Добавьте ключ Sota, ссылку или конфигурацию sing-box." TextWrapping="Wrap" Foreground="#91A4BF" Margin="2,15,2,15" FontSize="12"/>
+  <Border Background="#151F30" CornerRadius="14" Padding="16">
+   <StackPanel>
+    <TextBlock Text="Ключ Sota, подписка или конфигурация" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+    <PasswordBox x:Name="KeyInput" MaxLength="4194304" Padding="12,10" Background="#101827" Foreground="#F0F4FA"
+         CaretBrush="#85E2BE" BorderBrush="#34425A" ToolTip="acb…, ss://, vless://, hy2://, trojan://, wg://, HTTPS или JSON sing-box"
+         AutomationProperties.Name="Ключ доступа, конфигурация или URL подписки"/>
+    <Grid Margin="0,10,0,0">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Button Content="Вставить" Click="Paste_Click"/>
+     <Button x:Name="ImportButton" Grid.Column="2" Content="Добавить" Click="Import_Click"/>
+    </Grid>
+    <Button Content="Обновить подписку / ключ" Click="Refresh_Click" Margin="0,8,0,0" Background="Transparent" Foreground="{StaticResource Accent}"/>
+    <Button x:Name="RemoveSotaButton" Visibility="Collapsed" Content="Удалить ключ Sota и его локации" Click="RemoveSota_Click" Background="Transparent" Foreground="#F9A5A5"/>
+   </StackPanel>
+  </Border>
+  <Expander Header="Настройки маршрутизации" Foreground="#CAD5E7" Margin="0,20,0,0" IsExpanded="False"><StackPanel Margin="0,14,0,0"><CheckBox x:Name="RussianDomains" Content="Напрямую для доменов .ru и .рф"/><TextBlock Text="Приложения вне туннеля" Foreground="#91A4BF" Margin="0,8,0,6"/><ListBox x:Name="ExcludedList" MaxHeight="100" Background="#101827" Foreground="#D1DBEB" BorderThickness="0"/><WrapPanel Margin="0,10,0,0"><Button Content="Добавить .exe" Click="AddExe_Click" Margin="0,0,8,8"/><Button Content="Удалить" Click="RemoveExe_Click" Margin="0,0,8,8"/><Button Content="Сохранить" Click="Save_Click" Margin="0,0,0,8"/></WrapPanel><TextBlock Text="Изменения маршрутов применятся при следующем подключении. Локальные подсети обходят VPN. DNS обрабатывается через туннель." TextWrapping="Wrap" FontSize="11" Foreground="#71839E"/></StackPanel></Expander>
   <TextBlock Text="sing-box 1.12.14  ·  Wintun  ·  DPAPI" Foreground="#50617C" FontSize="10" HorizontalAlignment="Center" Margin="0,22,0,0"/>
  </StackPanel></ScrollViewer>
 </Window>

@@ -1,12 +1,17 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using TunnelDesk.Core.KeyParser;
 
 namespace TunnelDesk.Core.SingBoxEngine;
 
-public sealed class TunnelEngine(string coreDirectory, string dataDirectory) : IAsyncDisposable
+public sealed class TunnelEngine(string coreDirectory, string dataDirectory, SotaSession? sotaSession = null) : IAsyncDisposable
 {
+    private readonly SotaSession sota = sotaSession ?? new SotaSession(new(), dataDirectory);
+    public Func<IReadOnlyList<ServerProfile>, ServerProfile?>? SelectSotaOutbound { get; init; }
+    public Task RecoverSotaAsync(ClientSettings settings) => sota.RecoverAsync(settings);
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly NetworkGuard.NetworkGuard guard = new(dataDirectory);
     private Process? process;
@@ -27,6 +32,12 @@ public sealed class TunnelEngine(string coreDirectory, string dataDirectory) : I
             SetState(TunnelState.Connecting);
             NetworkGuard.NetworkGuard.CheckPrerequisites(coreDirectory);
             await guard.EnsureAvailableAsync();
+            if (profile.Location is not null)
+            {
+                var candidates = await sota.OpenAsync(profile, settings, ct);
+                profile = candidates.Count == 1 || SelectSotaOutbound is null ? candidates[0]
+                    : SelectSotaOutbound(candidates) ?? throw new OperationCanceledException();
+            }
             // Resolve only the VPN endpoint before installing routes; retain original host for TLS SNI.
             var ips = (await Dns.GetHostAddressesAsync(profile.Host, ct)).OrderBy(x => x.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
             var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
@@ -41,13 +52,26 @@ public sealed class TunnelEngine(string coreDirectory, string dataDirectory) : I
             _ = DrainAsync(process.StandardOutput); _ = DrainAsync(process.StandardError);
             Api = new ClashApi(port, secret);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(25));
-            while (true)
+            bool adapterReady = false, apiReady = false;
+            try
             {
-                timeout.Token.ThrowIfCancellationRequested();
-                await guard.CaptureAsync();
-                if (process.HasExited) throw new IOException("Ядро завершилось при запуске. Проверьте драйвер и параметры сервера.");
-                if (await Api.ReadyAsync(timeout.Token) && await guard.FindAsync() is not null) break;
-                await Task.Delay(250, timeout.Token);
+                while (true)
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    var adapter = await guard.CaptureAsync();
+                    apiReady = await Api.ReadyAsync(timeout.Token);
+                    if (process.HasExited) throw new IOException("Ядро завершилось при запуске. Проверьте драйвер и параметры сервера.");
+                    adapterReady = adapter != null && NetworkInterface.GetAllNetworkInterfaces().Any(n =>
+                        Guid.TryParse(n.Id, out var id) && id == adapter.InterfaceGuid &&
+                        n.OperationalStatus == OperationalStatus.Up);
+                    if (apiReady && adapterReady) break;
+                    await Task.Delay(250, timeout.Token);
+                }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
+            {
+                throw new IOException(adapterReady ? "Clash API не подтвердил версию sing-box."
+                    : "Адаптер tun0 не перешёл в активное состояние. Проверьте Wintun.");
             }
             session = new();
             SetState(TunnelState.Connected);
@@ -55,8 +79,8 @@ public sealed class TunnelEngine(string coreDirectory, string dataDirectory) : I
         }
         catch
         {
-            await StopCoreAsync();
-            SetState(TunnelState.Faulted);
+            try { await StopCoreAsync(); }
+            finally { SetState(TunnelState.Faulted); }
             throw;
         }
         finally { gate.Release(); }
@@ -96,6 +120,7 @@ public sealed class TunnelEngine(string coreDirectory, string dataDirectory) : I
     {
         await gate.WaitAsync();
         try { SetState(TunnelState.Disconnecting); await StopCoreAsync(); SetState(TunnelState.Disconnected); }
+        catch { SetState(TunnelState.Faulted); throw; }
         finally { gate.Release(); }
     }
     private async Task StopCoreAsync()
@@ -119,7 +144,8 @@ public sealed class TunnelEngine(string coreDirectory, string dataDirectory) : I
             process?.Dispose(); process = null;
             Api?.Dispose(); Api = null;
             try { await guard.RecoverAsync(); } catch (Exception ex) { cleanupError = ex; }
-            if (File.Exists(ConfigPath)) File.Delete(ConfigPath);
+            try { if (File.Exists(ConfigPath)) File.Delete(ConfigPath); }
+            finally { await sota.CloseAsync(); }
         }
         if (cleanupError is not null) throw new IOException("Процесс остановлен, но очистка tun0 требует повторного запуска клиента.", cleanupError);
     }

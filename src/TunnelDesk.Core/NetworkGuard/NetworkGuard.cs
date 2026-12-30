@@ -41,13 +41,15 @@ public sealed class NetworkGuard(string dataDirectory)
         await RecoverAsync();
         if (await FindAsync() is not null) throw new InvalidOperationException("Интерфейс tun0 уже занят другим процессом. Закройте другой VPN.");
     }
-    public async Task CaptureAsync()
+    public async Task<AdapterIdentity?> CaptureAsync()
     {
         if (await FindAsync() is { } adapter)
         {
             await File.WriteAllTextAsync(journal + ".tmp", JsonSerializer.Serialize(adapter));
             File.Move(journal + ".tmp", journal, true);
+            return adapter;
         }
+        return null;
     }
     public async Task RecoverAsync()
     {

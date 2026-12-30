@@ -9,13 +9,26 @@ public sealed class ClashApi : IDisposable
     private readonly HttpClient client;
     public ClashApi(int port, string secret)
     {
-        client = new(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = TimeSpan.FromSeconds(10) };
+        client = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { BaseAddress = new Uri($"http://127.0.0.1:{port}/"), Timeout = TimeSpan.FromSeconds(10) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
     }
     public async Task<bool> ReadyAsync(CancellationToken ct)
     {
-        try { using var r = await client.GetAsync("version", ct); return r.IsSuccessStatusCode; }
+        try
+        {
+            using var response = await client.GetAsync("version", ct);
+            if (response.StatusCode != System.Net.HttpStatusCode.OK) return false;
+            using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
+            return json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("version", out var version)
+                && version.ValueKind == JsonValueKind.String
+                && version.GetString() is string value
+                && value.StartsWith("sing-box ", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(value["sing-box ".Length..]);
+        }
         catch (HttpRequestException) { return false; }
+        catch (JsonException) { return false; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
     }
     public async IAsyncEnumerable<TrafficSample> TrafficAsync([EnumeratorCancellation] CancellationToken ct)
     {

@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using TunnelDesk.Core;
+using TunnelDesk.Core.KeyParser;
 using TunnelDesk.Core.Security;
 using TunnelDesk.Core.SingBoxEngine;
 using TunnelDesk.Core.UpdateManager;
@@ -35,10 +36,20 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent(); DataContext = this;
+        System.Windows.DataObject.AddPastingHandler(KeyInput, (_, args) =>
+        {
+            // Preserve multiline JSON, wrapped access keys and subscription lists on Ctrl+V.
+            if (args.DataObject.GetData(System.Windows.DataFormats.UnicodeText) is string pasted && pasted.IndexOfAny(['\n', '\r']) >= 0)
+            {
+                args.CancelCommand();
+                KeyInput.Password = pasted.Trim();
+            }
+        });
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TunnelDesk");
-        store = new(data); subscriptions = new(store);
+        var resolver = new SotaKeyResolver();
+        store = new(data); subscriptions = new(store, resolver);
         var core = Path.Combine(AppContext.BaseDirectory, "core");
-        Engine = new(core, data);
+        Engine = new(core, data, new SotaSession(resolver, data)) { SelectSotaOutbound = ChooseSotaOutbound };
         release = JsonSerializer.Deserialize<ReleaseSettings>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "release-settings.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
         updates = new(release, data); rules = new(Path.Combine(data, "rules"), core);
         Engine.StateChanged += state => Dispatcher.BeginInvoke(() => ShowState(state));
@@ -57,7 +68,10 @@ public partial class MainWindow : Window
             {
                 await new Core.NetworkGuard.NetworkGuard(data).RecoverAsync();
                 var runtime = Path.Combine(data, "runtime.json"); if (File.Exists(runtime)) File.Delete(runtime);
-                settings = await store.LoadAsync(); BindSettings(); initialized = true; ConnectButton.IsEnabled = true;
+                settings = await store.LoadAsync();
+                try { await Engine.RecoverSotaAsync(settings); }
+                catch (SotaException ex) { Notice(ex.Message); }
+                BindSettings(); initialized = true; ConnectButton.IsEnabled = true;
                 clock.Start(); scheduler.Start(); await BackgroundAsync();
             }
             catch (Exception ex) { Notice("Ошибка запуска: " + SafeError(ex)); }
@@ -71,8 +85,14 @@ public partial class MainWindow : Window
         ExcludedList.ItemsSource = settings.ExcludedExecutables.ToArray();
     }
     private void Notice(string text) => NoticeText.Text = text;
+    private ServerProfile? ChooseSotaOutbound(IReadOnlyList<ServerProfile> profiles)
+    {
+        var dialog = new SotaOutboundWindow(profiles) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.Selection : null;
+    }
     private static string SafeError(Exception ex) => ex switch
     {
+        SotaException => ex.Message,
         HttpRequestException => "Сервер загрузки недоступен. Сохранён прежний список.",
         OperationCanceledException => "Операция отменена или истекло время ожидания.",
         System.Security.Cryptography.CryptographicException => "Не удалось расшифровать хранилище текущего пользователя.",
@@ -142,19 +162,68 @@ public partial class MainWindow : Window
     }
     private void Paste_Click(object sender, RoutedEventArgs e)
     {
-        try { if (System.Windows.Clipboard.ContainsText()) KeyInput.Text = System.Windows.Clipboard.GetText().Trim(); }
+        try { if (System.Windows.Clipboard.ContainsText()) KeyInput.Password = System.Windows.Clipboard.GetText().Trim(); }
         catch { Notice("Буфер обмена занят. Повторите вставку."); }
     }
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
         if (working || !initialized) return;
         working = true; ImportButton.IsEnabled = false;
-        try { settings = await subscriptions.ImportAsync(settings, KeyInput.Text.Trim(), shutdown.Token); KeyInput.Clear(); BindSettings(); Notice("Подключение сохранено в DPAPI-хранилище."); }
+        try
+        {
+            var text = KeyInput.Password.Trim();
+            var isSota = AccessKeyParser.TryNormalizeSotaKey(text, out var key);
+            if (isSota && !settings.SotaKeys.ContainsValue(key))
+            {
+                var domain = new Uri(SotaKeyResolver.Origin).Host;
+                var consent = System.Windows.MessageBox.Show(this,
+                    $"TunnelDesk отправит ключ Sota и случайный ID устройства на {domain} по HTTPS при импорте, обновлении списка и подключении.\n\n" +
+                    "Адрес взят из открытой сторонней реализации. Sota не публикует документацию этого API. Ключ также даёт доступ к личному кабинету.\n\n" +
+                    $"Разрешить передачу на {domain} для этого ключа?", "Импорт из Sota Connect",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                if (consent != MessageBoxResult.Yes) return;
+            }
+            Notice(isSota ? "Получаем список локаций Sota…" : "Импортируем подключение…");
+            settings = await subscriptions.ImportAsync(settings, text, shutdown.Token);
+            KeyInput.Clear(); BindSettings();
+            if (isSota)
+            {
+                var source = settings.SotaKeys.First(k => k.Value == key).Key;
+                Notice($"Ключ Sota сохранён. Доступно профилей: {settings.Servers.Count(p => p.Subscription == source)}.");
+            }
+            else Notice("Подключение сохранено в DPAPI-хранилище.");
+        }
         catch (Exception ex) { Notice(SafeError(ex)); }
         finally { working = false; ImportButton.IsEnabled = true; }
     }
     private void Server_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-    { if (ServerList.SelectedItem is ServerProfile s) settings.SelectedId = s.Id; }
+    {
+        var selected = ServerList.SelectedItem as ServerProfile;
+        if (selected is not null) settings.SelectedId = selected.Id;
+        RemoveSotaButton.Visibility = selected?.Subscription is string source && settings.SotaKeys.ContainsKey(source)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private async void RemoveSota_Click(object sender, RoutedEventArgs e)
+    {
+        if (working || !initialized || exiting || ServerList.SelectedItem is not ServerProfile { Subscription: { } source }) return;
+        if (Engine.State is not (TunnelState.Disconnected or TunnelState.Faulted))
+        {
+            Notice("Сначала отключите VPN.");
+            return;
+        }
+        if (System.Windows.MessageBox.Show(this, "Убрать ключ выбранного профиля и все его локации из TunnelDesk? Подписка Sota останется активной.",
+                "Удалить ключ Sota", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        working = true;
+        try
+        {
+            await Engine.RecoverSotaAsync(settings);
+            settings = await subscriptions.RemoveSotaAsync(settings, source);
+            BindSettings();
+            Notice("Ключ Sota удалён из активных настроек. Автообновление для него прекращено.");
+        }
+        catch (Exception ex) { Notice(SafeError(ex)); }
+        finally { working = false; }
+    }
     private void AddExe_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Приложение (*.exe)|*.exe", Multiselect = true };
@@ -171,7 +240,26 @@ public partial class MainWindow : Window
         finally { working = false; }
     }
     private async void Refresh_Click(object sender, RoutedEventArgs e)
-    { nextSubscriptions = DateTimeOffset.MinValue; await BackgroundAsync(); }
+    {
+        if (working || !initialized || exiting) return;
+        if (!HasSubscriptions) { Notice("Сначала добавьте ключ Sota или ссылку подписки."); return; }
+        await RefreshSubscriptionsAsync();
+    }
+    private bool HasSubscriptions => settings.Subscriptions.Count > 0 || settings.SotaKeys.Count > 0;
+    private async Task RefreshSubscriptionsAsync()
+    {
+        working = true;
+        try
+        {
+            Notice("Обновляем список серверов…");
+            settings = await subscriptions.RefreshAsync(settings, shutdown.Token);
+            BindSettings();
+            nextSubscriptions = DateTimeOffset.UtcNow.AddHours(6);
+            Notice("Список серверов обновлён.");
+        }
+        catch (Exception ex) { nextSubscriptions = DateTimeOffset.UtcNow.AddMinutes(15); Notice(SafeError(ex)); }
+        finally { working = false; }
+    }
     private async Task BackgroundAsync()
     {
         if (working || backgroundBusy || !initialized || exiting) return;
@@ -182,10 +270,7 @@ public partial class MainWindow : Window
             if (now >= nextSubscriptions)
             {
                 nextSubscriptions = now.AddHours(6);
-                working = true;
-                try { if (settings.Subscriptions.Count > 0) { settings = await subscriptions.RefreshAsync(settings, shutdown.Token); BindSettings(); Notice("Подписки обновлены."); } }
-                catch (Exception ex) { nextSubscriptions = now.AddMinutes(15); Notice(SafeError(ex)); }
-                finally { working = false; }
+                if (HasSubscriptions) await RefreshSubscriptionsAsync();
             }
             if (now >= nextRules)
             {
@@ -226,6 +311,7 @@ public partial class MainWindow : Window
         e.Cancel = true; if (exiting) return;
         exiting = true; IsEnabled = false; scheduler.Stop(); clock.Stop(); shutdown.Cancel(); traffic?.Cancel();
         try { await Engine.DisconnectAsync(); }
+        catch (SotaException ex) { System.Windows.MessageBox.Show(ex.Message, "TunnelDesk"); }
         catch (Exception) { Engine.EmergencyStop(); System.Windows.MessageBox.Show("Автоматическая очистка сети не завершена. При следующем запуске клиент повторит восстановление tun0.", "TunnelDesk"); }
         finally { tray.Visible = false; tray.Dispose(); closed = true; Close(); System.Windows.Application.Current.Shutdown(); }
     }
