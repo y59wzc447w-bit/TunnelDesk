@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
     <LangVersion>12</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.0.1</Version><Deterministic>true</Deterministic>
+    <Version>1.0.2</Version><Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>

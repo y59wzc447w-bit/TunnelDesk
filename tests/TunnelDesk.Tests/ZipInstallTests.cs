@@ -35,6 +35,9 @@ public class ZipInstallTests
                 param($Installer, $Root, $Fail)
                 $ErrorActionPreference='Stop'
                 . $Installer
+                $requestFile=Join-Path $Root 'request.json'
+                [IO.File]::WriteAllText($requestFile, (@{ TargetDirectory=$Root } | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+                if((Read-UpdateRequest $requestFile).TargetDirectory -ne $Root){throw 'UTF-8 request path changed'}
                 $stage=Join-Path $Root 'stage'
                 $target=Join-Path $Root 'target'
                 $backup=Join-Path $Root 'backup'

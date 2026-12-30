@@ -59,8 +59,13 @@ function Install-StagedFiles([string]$Stage, [string]$Target, [string]$Backup) {
     }
 }
 
+function Read-UpdateRequest([string]$RequestFile) {
+    # Windows PowerShell 5.1 otherwise interprets UTF-8 without BOM using the ANSI code page.
+    return ([IO.File]::ReadAllText($RequestFile, [Text.Encoding]::UTF8) | ConvertFrom-Json)
+}
+
 function Invoke-TunnelDeskUpdate([string]$RequestFile) {
-    $request = Get-Content -LiteralPath $RequestFile -Raw | ConvertFrom-Json
+    $request = Read-UpdateRequest $RequestFile
     $parent = Get-Process -Id ([int]$request.ParentPid) -ErrorAction SilentlyContinue
     if ($parent) {
         if ($parent.StartTime.ToUniversalTime().Ticks -ne [long]$request.ParentStartTicks) { throw 'Parent PID was reused.' }
